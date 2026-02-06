@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Flappy Bird - Web Game</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0b1220;
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      color: white;
+      overflow: hidden;
+    }
+
+    .game-container {
+      position: relative;
+      width: 360px;
+      height: 520px;
+      background: linear-gradient(#4aa3ff, #d9f5ff);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(0,0,0,0.4);
+    }
+
+    canvas {
+      display: block;
+      background: transparent;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      background: rgba(0,0,0,0.35);
+      z-index: 5;
+      padding: 20px;
+    }
+
+    .overlay h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .overlay p {
+      margin: 8px 0;
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .btn {
+      margin-top: 15px;
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      background: #22c55e;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .btn:hover {
+      background: #16a34a;
+    }
+
+    .score-box {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(0,0,0,0.5);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-weight: bold;
+      z-index: 6;
+    }
+
+    .highscore-box {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(0,0,0,0.5);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-weight: bold;
+      z-index: 6;
+    }
+
+    .footer {
+      position: absolute;
+      bottom: 8px;
+      width: 100%;
+      text-align: center;
+      font-size: 12px;
+      opacity: 0.7;
+      z-index: 6;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-container">
+    <div class="score-box">Score: <span id="score">0</span></div>
+    <div class="highscore-box">Best: <span id="best">0</span></div>
+    <div class="footer">Klik / Space buat lompat</div>
+
+    <canvas id="gameCanvas" width="360" height="520"></canvas>
+
+    <div class="overlay" id="menu">
+      <h1>🐦 Flappy Bird</h1>
+      <p>Tekan tombol atau klik layar buat mulai</p>
+      <button class="btn" onclick="startGame()">START</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const scoreText = document.getElementById("score");
+    const bestText = document.getElementById("best");
+    const menu = document.getElementById("menu");
+
+    let gameRunning = false;
+
+    let bird = {
+      x: 80,
+      y: 200,
+      size: 18,
+      velocity: 0,
+      gravity: 0.5,
+      jumpPower: -8
+    };
+
+    let pipes = [];
+    let pipeWidth = 60;
+    let pipeGap = 140;
+    let pipeSpeed = 2.5;
+
+    let score = 0;
+    let bestScore = localStorage.getItem("bestScore") || 0;
+    bestText.textContent = bestScore;
+
+    function resetGame() {
+      bird.y = 200;
+      bird.velocity = 0;
+      pipes = [];
+      score = 0;
+      scoreText.textContent = score;
+      gameRunning = false;
+    }
+
+    function startGame() {
+      resetGame();
+      menu.style.display = "none";
+      gameRunning = true;
+
+      pipes.push(createPipe());
+      requestAnimationFrame(gameLoop);
+    }
+
+    function createPipe() {
+      let topHeight = Math.floor(Math.random() * 200) + 50;
+      return {
+        x: canvas.width,
+        top: topHeight,
+        bottom: topHeight + pipeGap,
+        passed: false
+      };
+    }
+
+    function drawBird() {
+      ctx.beginPath();
+      ctx.arc(bird.x, bird.y, bird.size, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffcc00";
+      ctx.fill();
+      ctx.closePath();
+
+      // mata
+      ctx.beginPath();
+      ctx.arc(bird.x + 6, bird.y - 5, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "#000";
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function drawPipes() {
+      pipes.forEach(pipe => {
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(pipe.x, 0, pipeWidth, pipe.top);
+        ctx.fillRect(pipe.x, pipe.bottom, pipeWidth, canvas.height - pipe.bottom);
+
+        // outline
+        ctx.strokeStyle = "#0f5f2d";
+        ctx.strokeRect(pipe.x, 0, pipeWidth, pipe.top);
+        ctx.strokeRect(pipe.x, pipe.bottom, pipeWidth, canvas.height - pipe.bottom);
+      });
+    }
+
+    function updateBird() {
+      bird.velocity += bird.gravity;
+      bird.y += bird.velocity;
+
+      if (bird.y + bird.size > canvas.height || bird.y - bird.size < 0) {
+        gameOver();
+      }
+    }
+
+    function updatePipes() {
+      for (let i = 0; i < pipes.length; i++) {
+        pipes[i].x -= pipeSpeed;
+
+        // tambah score
+        if (!pipes[i].passed && pipes[i].x + pipeWidth < bird.x) {
+          pipes[i].passed = true;
+          score++;
+          scoreText.textContent = score;
+
+          if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem("bestScore", bestScore);
+            bestText.textContent = bestScore;
+          }
+        }
+
+        // collision
+        if (
+          bird.x + bird.size > pipes[i].x &&
+          bird.x - bird.size < pipes[i].x + pipeWidth &&
+          (bird.y - bird.size < pipes[i].top || bird.y + bird.size > pipes[i].bottom)
+        ) {
+          gameOver();
+        }
+      }
+
+      // hapus pipa yang lewat
+      if (pipes.length > 0 && pipes[0].x + pipeWidth < 0) {
+        pipes.shift();
+      }
+
+      // spawn pipa baru
+      if (pipes.length === 0 || pipes[pipes.length - 1].x < canvas.width - 200) {
+        pipes.push(createPipe());
+      }
+    }
+
+    function drawBackground() {
+      // awan simple
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.beginPath();
+      ctx.arc(80, 80, 25, 0, Math.PI * 2);
+      ctx.arc(105, 80, 30, 0, Math.PI * 2);
+      ctx.arc(130, 80, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(220, 140, 20, 0, Math.PI * 2);
+      ctx.arc(240, 140, 28, 0, Math.PI * 2);
+      ctx.arc(270, 140, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // tanah
+      ctx.fillStyle = "#c2a06b";
+      ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+      ctx.fillStyle = "#3b7a2a";
+      ctx.fillRect(0, canvas.height - 55, canvas.width, 15);
+    }
+
+    function gameOver() {
+      gameRunning = false;
+      menu.style.display = "flex";
+      menu.innerHTML = `
+        <h1>💀 Game Over</h1>
+        <p>Score kamu: <b>${score}</b></p>
+        <p>Best Score: <b>${bestScore}</b></p>
+        <button class="btn" onclick="startGame()">MAIN LAGI</button>
+      `;
+    }
+
+    function jump() {
+      if (!gameRunning) return;
+      bird.velocity = bird.jumpPower;
+    }
+
+    function gameLoop() {
+      if (!gameRunning) return;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawBackground();
+      updateBird();
+      updatePipes();
+      drawPipes();
+      drawBird();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // input keyboard
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        if (!gameRunning) startGame();
+        else jump();
+      }
+    });
+
+    // input klik layar
+    document.addEventListener("click", () => {
+      if (!gameRunning) startGame();
+      else jump();
+    });
+
+    // input touch HP
+    document.addEventListener("touchstart", () => {
+      if (!gameRunning) startGame();
+      else jump();
+    });
+  </script>
+
+</body>
+</html>
